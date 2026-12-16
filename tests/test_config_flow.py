@@ -16,9 +16,10 @@ from pytest_homeassistant_custom_component.common import (  # noqa: E402
     MockConfigEntry,
 )
 
-from custom_components.digi.api import (  # noqa: E402
+from aiodigiromania import (  # noqa: E402
     AddressOption,
     DigiAuthError,
+    DigiConnectionError,
     TwoFactorContext,
 )
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME  # noqa: E402
@@ -429,3 +430,30 @@ async def test_reconfigure_redisplays_its_own_form_on_bad_credentials(
     assert result["type"] == FlowResultType.FORM
     assert result["step_id"] == "reconfigure"
     assert result["errors"] == {"base": "invalid_auth"}
+
+
+async def test_an_unreachable_portal_is_not_an_unknown_error(hass: HomeAssistant) -> None:
+    api = _mock_api(login=AsyncMock(side_effect=DigiConnectionError("down")))
+    with patch("custom_components.digi.config_flow.DigiApiClient", return_value=api):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], _USER_INPUT
+        )
+    assert result["errors"] == {"base": "cannot_connect"}
+
+
+async def test_changed_options_reload_the_entry_once(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN, data={CONF_UPDATE_INTERVAL: 6, CONF_HISTORY_LIMIT: 6}
+    )
+    entry.add_to_hass(hass)
+    with patch.object(hass.config_entries, "async_schedule_reload") as reload:
+        for hours in (12, 12):  # the second save changes nothing
+            result = await hass.config_entries.options.async_init(entry.entry_id)
+            await hass.config_entries.options.async_configure(
+                result["flow_id"], {CONF_UPDATE_INTERVAL: hours, CONF_HISTORY_LIMIT: 6}
+            )
+    assert entry.data[CONF_UPDATE_INTERVAL] == 12
+    reload.assert_called_once_with(entry.entry_id)

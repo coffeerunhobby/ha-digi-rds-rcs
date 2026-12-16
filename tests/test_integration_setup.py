@@ -11,6 +11,9 @@ live site returns. All values are SYNTHETIC.
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 from datetime import datetime
 from unittest.mock import AsyncMock, patch
 
@@ -33,7 +36,7 @@ from custom_components.digi.const import (  # noqa: E402
     CONF_UPDATE_INTERVAL,
     DOMAIN,
 )
-from custom_components.digi.models import AddressInvoices, DigiData  # noqa: E402
+from aiodigiromania import AddressInvoices, DigiData  # noqa: E402
 
 CLIENT_CODE = "123456"
 ADDRESS_ID = "11112222"
@@ -114,6 +117,9 @@ async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
 async def test_the_integration_sets_up(hass: HomeAssistant, entry: MockConfigEntry):
     await _setup(hass, entry)
     assert entry.state is ConfigEntryState.LOADED
+    # Signing in again reloads the entry itself; Home Assistant 2026.12 objects
+    # to an update listener doing it too.
+    assert not entry.update_listeners
 
 
 async def test_expected_entities_are_created(hass: HomeAssistant, entry):
@@ -205,3 +211,16 @@ async def test_a_pre_1_0_entry_is_migrated_on_setup(hass: HomeAssistant, entry):
 
     cipher = await DigiCipher.async_load(hass)
     assert cipher.decrypt_json(entry.data[CONF_COOKIES]) == original_cookies
+
+
+def test_the_library_is_pinned_at_the_integration_version():
+    """aiodigiromania and the integration release under one version number."""
+    root = Path(__file__).parent.parent
+    manifest = json.loads((root / "custom_components/digi/manifest.json").read_text("utf-8"))
+    pins = [
+        line
+        for line in (root / "requirements_test.txt").read_text("utf-8").splitlines()
+        if line.startswith("aiodigiromania")
+    ]
+    assert manifest["requirements"] == [f"aiodigiromania=={manifest['version']}"]
+    assert pins == manifest["requirements"]

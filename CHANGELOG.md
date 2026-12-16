@@ -3,6 +3,28 @@
 All notable changes to this integration are documented here. Versions follow
 the integration's `manifest.json` and the GitHub release tags.
 
+## v1.0.2 — Overdue means overdue
+
+**Fix — an invoice is overdue only once its due date has passed.** The Overdue
+sensors used to turn on as soon as any invoice was unpaid, so every new invoice
+looked late for weeks. An automation that used them as a "new invoice" signal
+should watch **Amount due** or **Last invoice** instead.
+
+**Fix — one failed request no longer switches off an address's internet data.**
+When Digi did not answer, the address was treated as having no internet service,
+and its Public IP and traffic statistics stopped until Home Assistant restarted.
+It now keeps the last known details and asks again on the next update.
+
+**Fix — signing in again no longer logs a Home Assistant 2026.12 warning** about
+reloading, and an unreachable Digi site is reported as such during setup instead
+of as an unexpected error.
+
+**The Digi client is now a separate library**,
+[aiodigiromania](https://pypi.org/project/aiodigiromania/), which Home Assistant
+installs by itself. Entity ids, history and settings stay the same.
+
+**Full diff:** https://github.com/coffeerunhobby/ha-digi-rds-rcs/compare/v1.0.1...v1.0.2
+
 ## v1.0.1 — Keep traffic statistics working on Home Assistant 2026.11+
 
 **Fix — statistics metadata now declares its unit class.** Home Assistant

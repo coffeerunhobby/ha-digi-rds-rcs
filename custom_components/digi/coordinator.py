@@ -8,6 +8,14 @@ from dataclasses import asdict
 from datetime import date, timedelta
 from typing import Any
 
+from aiodigiromania import (
+    DigiApiClient,
+    DigiAuthError,
+    DigiData,
+    DigiError,
+    DigiReauthRequired,
+    parse_date,
+)
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -15,12 +23,6 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import (
-    DigiApiClient,
-    DigiAuthError,
-    DigiError,
-    DigiReauthRequired,
-)
 from .const import (
     CONF_ADDRESS_MAP,
     CONF_COOKIES,
@@ -33,8 +35,7 @@ from .const import (
     LOGS_WINDOW_DAYS,
 )
 from .crypto import DigiCipher
-from .dates import parse_date
-from .models import AddressSnapshot, DigiData, DigiSnapshot
+from .models import AddressSnapshot, DigiSnapshot
 from .scheduler import DATA_SCHEDULER
 from .statistics import async_update_traffic_statistics
 from .store import DigiSessionStore, derive_status
@@ -149,29 +150,16 @@ class DigiCoordinator(DataUpdateCoordinator[DigiSnapshot]):
         self._history_limit = int(
             config_entry.data.get(CONF_HISTORY_LIMIT, DEFAULT_HISTORY_LIMIT)
         )
-        # Snapshot of the user-tunable settings; used to decide whether an
-        # entry update should trigger a reload (cookie writes must not).
-        self._settings_signature = (interval_hours, self._history_limit)
         # Cache of paid (immutable) invoice details, reused across polls so we
         # only fetch new/current invoices each time.
         self._detail_cache: dict[str, Any] = {}
         # Address-ids known to have no internet service — skipped on later polls.
         self._no_internet_ids: set[str] = set()
+        # Address-ids whose internet details last failed, so it is logged once.
+        self._failed_internet_ids: set[str] = set()
         self.api: DigiApiClient | None = None
         # Persistent ~6-month cache of FiberLink connection sessions.
         self.session_store: DigiSessionStore | None = None
-
-    def settings_changed(self) -> bool:
-        """Return True if the tunable settings differ from the running config."""
-        current = (
-            int(
-                self.config_entry.data.get(
-                    CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL_HOURS
-                )
-            ),
-            int(self.config_entry.data.get(CONF_HISTORY_LIMIT, DEFAULT_HISTORY_LIMIT)),
-        )
-        return current != self._settings_signature
 
     def _stored_cookies(self) -> list[dict[str, Any]]:
         """The session cookie jar from the entry, decrypted.
@@ -269,8 +257,12 @@ class DigiCoordinator(DataUpdateCoordinator[DigiSnapshot]):
         polls. For addresses that have one, the recurring cost is one request for
         the IP/plan plus one request for the last ``LOGS_WINDOW_DAYS`` of
         connection logs, which are merged into the ~6-month session cache.
+
+        When Digi does not answer, the address keeps its last known details and
+        is asked again on the next poll.
         """
         store = await self._ensure_session_store()
+        previous = {a["address_unique"]: a for a in (self.data or {}).get("addresses", [])}
         # Digi reports session timestamps in local (Romania) time; compare them
         # against a naive local "now" so uptime maths line up.
         now = dt_util.now().replace(tzinfo=None)
@@ -283,22 +275,39 @@ class DigiCoordinator(DataUpdateCoordinator[DigiSnapshot]):
             address_id = address.get("address_id")
             if not address_id or address_id in self._no_internet_ids:
                 continue
-            info = await api.async_fetch_internet(address_id)
+            address_unique = address["address_unique"]
+            try:
+                info = await api.async_fetch_internet(address_id)
+                # The FiberLink username is needed only to query the logs; keep
+                # it out of the snapshot the sensors see.
+                username = info.pop("username", None) if info else None
+                fetched = (
+                    await api.async_fetch_connection_logs(
+                        address_id, username, date_from, date_to
+                    )
+                    if username
+                    else []
+                )
+            except DigiError as err:
+                if address_id not in self._failed_internet_ids:
+                    self._failed_internet_ids.add(address_id)
+                    _LOGGER.warning("Digi internet details not refreshed: %s", err)
+                last = previous.get(address_unique) or {}
+                if "internet" in last:
+                    address["internet"] = last["internet"]
+                if "connection" in last:
+                    address["connection"] = last["connection"]
+                continue
+            if address_id in self._failed_internet_ids:
+                self._failed_internet_ids.discard(address_id)
+                _LOGGER.info("Digi internet details refresh again")
             if not info:
                 self._no_internet_ids.add(address_id)
                 continue
 
-            # The FiberLink username is needed only to query the logs; keep it
-            # out of the snapshot the sensors see.
-            username = info.pop("username", None)
             address["internet"] = info
-
             if not username:
                 continue
-            address_unique = address["address_unique"]
-            fetched = await api.async_fetch_connection_logs(
-                address_id, username, date_from, date_to
-            )
             if fetched:
                 sessions = store.update(
                     address_unique, [asdict(s) for s in fetched], today=today
@@ -346,6 +355,7 @@ class DigiCoordinator(DataUpdateCoordinator[DigiSnapshot]):
         )
 
         address_rows: list[AddressSnapshot] = []
+        today = dt_util.now().date()
 
         # When there is exactly one address and one known address-id, map them
         # directly (single-address accounts), regardless of label formatting.
@@ -398,9 +408,9 @@ class DigiCoordinator(DataUpdateCoordinator[DigiSnapshot]):
             # date regardless of payment made a settled address read as though a
             # payment were late.
             dated_unpaid = [
-                (item, parse_date(item.get("due_date")))
+                (item, due)
                 for item in unpaid
-                if parse_date(item.get("due_date"))
+                if (due := parse_date(item.get("due_date")))
             ]
             next_due_date = (
                 min(dated_unpaid, key=lambda pair: pair[1])[0].get("due_date")
@@ -439,7 +449,8 @@ class DigiCoordinator(DataUpdateCoordinator[DigiSnapshot]):
                     "status": latest.get("status"),
                     "pdf_url": latest.get("pdf_url"),
                     "unpaid_count": len(unpaid),
-                    "has_arrears": rest > 0,
+                    # Unpaid alone is not overdue: the due date must have passed.
+                    "has_arrears": any(due < today for _, due in dated_unpaid),
                     "services_count": services_count,
                     "services": latest_services,
                     "latest": latest,

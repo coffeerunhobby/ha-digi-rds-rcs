@@ -1,12 +1,14 @@
-"""Unit tests for the session cache + traffic aggregation (no Home Assistant)."""
+"""Unit tests for the session cache + traffic aggregation ."""
 
 from __future__ import annotations
 
 from datetime import date, datetime
 
-from ._loader import load_store
+import pytest
 
-store = load_store()
+pytest.importorskip("homeassistant")
+
+from custom_components.digi import store  # noqa: E402
 
 GIB = 1024**3
 

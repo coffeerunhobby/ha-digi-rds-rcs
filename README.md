@@ -98,7 +98,7 @@ senzori.
 | Amount due | Suma de plată pentru adresa respectivă (RON) |
 | Last invoice | Valoarea celei mai recente facturi (RON) |
 | Due date | Scadența ultimei facturi |
-| Overdue | `yes` / `no` — dacă există sold neachitat |
+| Overdue | `yes` / `no` — dacă o factură neachitată a trecut de scadență |
 | Number of services | Numărul serviciilor facturate |
 | Public IP | IPv4 public al serviciului de internet (doar la adresele cu internet; dezactivat implicit); IPv6 și planul ca atribute |
 | Connection status | Stare conexiune (best-effort) + `connected_since`, ultima conectare/deconectare, reconectări (30z), IP/MAC curent și ultimele sesiuni ca atribute |

@@ -7,6 +7,16 @@ from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
+from aiodigiromania import (
+    AddressOption,
+    DigiAccountSelectionRequired,
+    DigiApiClient,
+    DigiAuthError,
+    DigiConnectionError,
+    DigiTwoFactorError,
+    DigiTwoFactorRequired,
+    TwoFactorContext,
+)
 from homeassistant.config_entries import (
     SOURCE_RECONFIGURE,
     ConfigEntry,
@@ -29,15 +39,6 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
-from .api import (
-    AddressOption,
-    DigiAccountSelectionRequired,
-    DigiApiClient,
-    DigiAuthError,
-    DigiTwoFactorError,
-    DigiTwoFactorRequired,
-    TwoFactorContext,
-)
 from .const import (
     CONF_2FA_CODE,
     CONF_2FA_METHOD,
@@ -179,6 +180,9 @@ class DigiConfigFlow(ConfigFlow, domain=DOMAIN):
         except DigiAuthError:
             errors["base"] = "invalid_auth"
             return self._async_login_error(errors)
+        except DigiConnectionError:
+            errors["base"] = "cannot_connect"
+            return self._async_login_error(errors)
         except Exception:  # noqa: BLE001
             _LOGGER.exception("Unexpected error during Digi login")
             errors["base"] = "unknown"
@@ -308,6 +312,8 @@ class DigiConfigFlow(ConfigFlow, domain=DOMAIN):
                 return await self._async_handle_login_result(final_url, html)
             except DigiTwoFactorError:
                 errors["base"] = "invalid_code"
+            except DigiConnectionError:
+                errors["base"] = "cannot_connect"
             except Exception:  # noqa: BLE001
                 _LOGGER.exception("Unexpected error validating Digi 2FA code")
                 errors["base"] = "unknown"
@@ -550,7 +556,8 @@ class DigiOptionsFlow(OptionsFlow):
                 CONF_UPDATE_INTERVAL: int(user_input[CONF_UPDATE_INTERVAL]),
                 CONF_HISTORY_LIMIT: int(user_input[CONF_HISTORY_LIMIT]),
             }
-            self.hass.config_entries.async_update_entry(entry, data=new_data)
+            if self.hass.config_entries.async_update_entry(entry, data=new_data):
+                self.hass.config_entries.async_schedule_reload(entry.entry_id)
             return self.async_create_entry(title="", data={})
 
         return self.async_show_form(

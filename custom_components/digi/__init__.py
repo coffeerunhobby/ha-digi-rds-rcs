@@ -63,7 +63,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: DigiConfigEntry) -> bool
     entry.runtime_data = coordinator
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    entry.async_on_unload(entry.add_update_listener(_async_reload_entry))
     return True
 
 
@@ -84,10 +83,3 @@ async def async_unload_entry(hass: HomeAssistant, entry: DigiConfigEntry) -> boo
 async def async_remove_entry(hass: HomeAssistant, entry: DigiConfigEntry) -> None:
     """Delete the persistent connection-session cache when the entry is removed."""
     await DigiSessionStore(hass, entry.entry_id).async_remove()
-
-
-async def _async_reload_entry(hass: HomeAssistant, entry: DigiConfigEntry) -> None:
-    """Reload the entry only when tunable settings change (not on cookie writes)."""
-    coordinator = entry.runtime_data
-    if coordinator is None or coordinator.settings_changed():
-        await hass.config_entries.async_reload(entry.entry_id)

@@ -52,6 +52,7 @@
     },
     "error": {
       "invalid_auth": "Invalid e-mail or password.",
+      "cannot_connect": "Could not reach Digi. Please try again.",
       "unknown": "Unexpected error. Please try again.",
       "twofa_unavailable": "Could not read the two-factor authentication options.",
       "twofa_send_failed": "Could not send the verification code. Try again.",

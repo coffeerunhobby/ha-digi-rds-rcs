@@ -1,7 +1,7 @@
 """Local dev probe for the Digi (RCS & RDS) web client.
 
-Runs the *real* ``custom_components/digi/api.py`` against www.digi.ro outside of
-Home Assistant, so the login / 2FA / invoice-scraping flow can be smoke-tested
+Runs the real ``aiodigiromania`` library against www.digi.ro outside of Home
+Assistant (``pip install aiodigiromania``, or a checkout on ``PYTHONPATH``), so the login / 2FA / invoice-scraping flow can be smoke-tested
 with real credentials.
 
 This is a development tool only — it is NOT part of the integration and is not
@@ -25,47 +25,15 @@ commands (also git-ignored).
 from __future__ import annotations
 
 import asyncio
-import importlib.util
 import json
 import os
 import sys
-import types
+
+from aiodigiromania import client as api, parser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
-PKG_DIR = os.path.join(ROOT, "custom_components", "digi")
 CREDS_FILE = os.path.join(HERE, ".digi_creds.json")
 STATE_FILE = os.path.join(HERE, ".digi_state.json")
-
-
-def _load_digi_package() -> types.ModuleType:
-    """Load const/models/api from the integration without importing Home Assistant."""
-    pkg_name = "digiprobe"
-    pkg = types.ModuleType(pkg_name)
-    pkg.__path__ = [PKG_DIR]
-    sys.modules[pkg_name] = pkg
-
-    def _load(mod_name: str) -> types.ModuleType:
-        spec = importlib.util.spec_from_file_location(
-            f"{pkg_name}.{mod_name}", os.path.join(PKG_DIR, f"{mod_name}.py")
-        )
-        assert spec and spec.loader
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[f"{pkg_name}.{mod_name}"] = module
-        spec.loader.exec_module(module)
-        return module
-
-    _load("const")
-    _load("models")
-    _load("dates")
-    _load("exceptions")
-    _load("parser")
-    return _load("api")
-
-
-api = _load_digi_package()
-# Parsing moved out of the client; diag inspects it directly.
-parser = sys.modules["digiprobe.parser"]
 
 
 def _read_creds() -> dict[str, str]:

@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from aiodigiromania import parse_date
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
@@ -30,7 +31,6 @@ from .const import (
     CURRENCY_RON,
 )
 from .coordinator import DigiConfigEntry, DigiCoordinator
-from .dates import parse_date
 from .entity import DigiAddressEntity
 from .models import AddressSnapshot
 

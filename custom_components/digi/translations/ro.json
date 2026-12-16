@@ -52,6 +52,7 @@
     },
     "error": {
       "invalid_auth": "E-mail sau parolă incorecte.",
+      "cannot_connect": "Nu s-a putut contacta Digi. Încearcă din nou.",
       "unknown": "Eroare neașteptată. Încearcă din nou.",
       "twofa_unavailable": "Nu s-au putut citi opțiunile de autentificare în doi pași.",
       "twofa_send_failed": "Nu s-a putut trimite codul de verificare. Încearcă din nou.",
