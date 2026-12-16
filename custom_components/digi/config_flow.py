@@ -263,7 +263,7 @@ class DigiConfigFlow(ConfigFlow, domain=DOMAIN):
                 else:
                     self._pending.pop(CONF_2FA_TARGET, None)
                 return await self.async_step_twofa_code()
-            except DigiTwoFactorError:
+            except (DigiTwoFactorError, DigiConnectionError):
                 errors["base"] = "twofa_send_failed"
 
         targets = self._target_options(current_method)

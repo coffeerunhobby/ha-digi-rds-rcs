@@ -457,3 +457,25 @@ async def test_changed_options_reload_the_entry_once(hass: HomeAssistant) -> Non
             )
     assert entry.data[CONF_UPDATE_INTERVAL] == 12
     reload.assert_called_once_with(entry.entry_id)
+
+
+async def test_a_code_that_could_not_be_sent_can_be_asked_for_again(hass: HomeAssistant) -> None:
+    api = _mock_api(
+        login=AsyncMock(return_value=("https://www.digi.ro/auth/2fa", "<html></html>")),
+        get_2fa_context=AsyncMock(
+            return_value=TwoFactorContext(methods={"sms": {}}, html="")
+        ),
+        send_2fa_code=AsyncMock(side_effect=DigiConnectionError("down")),
+    )
+    with patch("custom_components.digi.config_flow.DigiApiClient", return_value=api):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], _USER_INPUT
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"twofa_method": "sms"}
+        )
+    assert result["step_id"] == "twofa_method"
+    assert result["errors"] == {"base": "twofa_send_failed"}
