@@ -240,6 +240,8 @@ class DigiCoordinator(DataUpdateCoordinator[DigiSnapshot]):
         self._persist_cookies()
         snapshot = self._build_snapshot(digi_data)
         await self._augment_internet(api, snapshot)
+        # Digi can renew the session on these pages too.
+        self._persist_cookies()
         return snapshot
 
     async def _ensure_session_store(self) -> DigiSessionStore:
@@ -289,6 +291,8 @@ class DigiCoordinator(DataUpdateCoordinator[DigiSnapshot]):
                     else []
                 )
             except DigiError as err:
+                # Even a sign-in page here is no reason to ask for an SMS code:
+                # the invoices page just worked, and decides again next time.
                 if address_id not in self._failed_internet_ids:
                     self._failed_internet_ids.add(address_id)
                     _LOGGER.warning("Digi internet details not refreshed: %s", err)
