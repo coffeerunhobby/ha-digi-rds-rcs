@@ -3,6 +3,20 @@
 All notable changes to this integration are documented here. Versions follow
 the integration's `manifest.json` and the GitHub release tags.
 
+## v1.1.0 — Unpaid invoices at a glance, and one total
+
+**New — Unpaid invoice**, a red (`problem`) binary sensor per address: on from the
+day an invoice is issued until it is paid. **Overdue** stays off until the due date
+has passed. This is the signal to use for "a new invoice arrived".
+
+**New — Total due**, on a new "Digi account" device: what is left to pay across all
+the addresses of the account, with the amount per address and the next due date.
+
+**Fix** — on accounts whose client code could not be read, the entity ids were set in
+a form Home Assistant stops accepting in 2027.2. The ids themselves do not change.
+
+**Full diff:** https://github.com/coffeerunhobby/ha-digi-rds-rcs/compare/v1.0.2...v1.1.0
+
 ## v1.0.2 — Overdue means overdue
 
 **Fix — an invoice is overdue only once its due date has passed.** The Overdue

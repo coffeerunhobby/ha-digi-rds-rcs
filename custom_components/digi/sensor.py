@@ -31,7 +31,7 @@ from .const import (
     CURRENCY_RON,
 )
 from .coordinator import DigiConfigEntry, DigiCoordinator
-from .entity import DigiAddressEntity
+from .entity import DigiAccountEntity, DigiAddressEntity
 from .models import AddressSnapshot
 
 _LOGGER = logging.getLogger(__name__)
@@ -202,8 +202,37 @@ async def async_setup_entry(
         if entities:
             async_add_entities(entities)
 
+    async_add_entities([DigiTotalDueSensor(coordinator, config_entry)])
     _add_new_entities()
     config_entry.async_on_unload(coordinator.async_add_listener(_add_new_entities))
+
+
+class DigiTotalDueSensor(DigiAccountEntity, SensorEntity):
+    """What is left to pay across all the addresses of the account."""
+
+    _attr_translation_key = "total_due"
+    _attr_icon = "mdi:cash-multiple"
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_native_unit_of_measurement = CURRENCY_RON
+    _unrecorded_attributes = frozenset({"by_address"})
+
+    def __init__(self, coordinator: DigiCoordinator, config_entry: DigiConfigEntry) -> None:
+        super().__init__(coordinator, config_entry, "sensor", "total_due")
+
+    @property
+    def native_value(self) -> float | None:
+        return (self.coordinator.data or {}).get("total_due")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        addresses = (self.coordinator.data or {}).get("addresses", [])
+        due = [d for a in addresses if (d := parse_date(a.get("next_due_date")))]
+        return {
+            "addresses": len(addresses),
+            "unpaid_invoices": sum(a.get("unpaid_count") or 0 for a in addresses),
+            "next_due_date": min(due).strftime("%d-%m-%Y") if due else None,
+            "by_address": {a.get("address"): a.get("rest") for a in addresses},
+        }
 
 
 class DigiAddressSensor(DigiAddressEntity, SensorEntity):

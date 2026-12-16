@@ -392,19 +392,8 @@ class DigiCoordinator(DataUpdateCoordinator[DigiSnapshot]):
             )
             latest = items[0]
 
-            unpaid = [
-                item
-                for item in items
-                if float(item.get("rest") or 0.0) > 0
-                or "neach" in str(item.get("status") or "").lower()
-            ]
-            rest = round(
-                sum(
-                    max(float(item.get("rest") or item.get("amount") or 0.0), 0.0)
-                    for item in unpaid
-                ),
-                2,
-            )
+            unpaid = entry.unpaid
+            rest = entry.amount_due
             amount = round(float(latest.get("amount") or 0.0), 2)
 
             # The next payment deadline: the earliest *unpaid* invoice's due
@@ -465,6 +454,7 @@ class DigiCoordinator(DataUpdateCoordinator[DigiSnapshot]):
         return {
             "account_id": str(account_id),
             "addresses": address_rows,
+            "total_due": digi_data.total_due,
             "needs_reauth": digi_data.needs_reauth,
             "last_update": digi_data.last_update.isoformat()
             if digi_data.last_update

@@ -49,5 +49,7 @@ class DigiSnapshot(TypedDict):
 
     account_id: str
     addresses: list[AddressSnapshot]
+    # What is left to pay across all the addresses.
+    total_due: float
     needs_reauth: bool
     last_update: str | None

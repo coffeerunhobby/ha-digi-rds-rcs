@@ -157,7 +157,7 @@ async def test_overdue_is_a_problem_binary_sensor(hass: HomeAssistant, entry):
     assert state.attributes["device_class"] == "problem"
 
 
-async def test_all_entities_share_one_device(hass: HomeAssistant, entry):
+async def test_an_address_and_the_account_are_one_device_each(hass: HomeAssistant, entry):
     from homeassistant.helpers import device_registry as dr, entity_registry as er
 
     await _setup(hass, entry)
@@ -169,9 +169,8 @@ async def test_all_entities_share_one_device(hass: HomeAssistant, entry):
         for e in er.async_entries_for_config_entry(entities, entry.entry_id)
         if e.device_id
     }
-    assert len(device_ids) == 1, "entities scattered across multiple devices"
-    device = devices.async_get(next(iter(device_ids)))
-    assert device.name == "Strada Exemplu 10, Oras"
+    names = sorted(devices.async_get(device_id).name for device_id in device_ids)
+    assert names == ["Digi account", "Strada Exemplu 10, Oras"]
 
 
 async def test_the_address_never_appears_in_an_entity_id(hass, entry):
@@ -224,3 +223,44 @@ def test_the_library_is_pinned_at_the_integration_version():
     ]
     assert manifest["requirements"] == [f"aiodigiromania=={manifest['version']}"]
     assert pins == manifest["requirements"]
+
+
+async def test_an_unpaid_invoice_is_red_before_it_is_overdue(hass: HomeAssistant, entry):
+    with patch(
+        "custom_components.digi.coordinator.dt_util.now", return_value=datetime(2026, 7, 10)
+    ):
+        await _setup(hass, entry)
+    prefix = f"binary_sensor.{DOMAIN}_{CLIENT_CODE}_{ADDRESS_ID}"
+    unpaid = hass.states.get(f"{prefix}_unpaid_invoice")
+    assert unpaid.state == "on"
+    assert unpaid.attributes["device_class"] == "problem"
+    assert unpaid.attributes["amount_due"] == 120.0
+    assert unpaid.attributes["next_due_date"] == "30-07-2026"
+    assert hass.states.get(f"{prefix}_overdue").state == "off"
+
+
+async def test_the_account_has_one_total_on_its_own_device(hass: HomeAssistant, entry):
+    from homeassistant.helpers import device_registry as dr, entity_registry as er
+
+    await _setup(hass, entry)
+    total = hass.states.get(f"sensor.{DOMAIN}_{CLIENT_CODE}_total_due")
+    assert float(total.state) == 120.0
+    assert total.attributes["unpaid_invoices"] == 1
+    assert total.attributes["next_due_date"] == "30-07-2026"
+    assert list(total.attributes["by_address"].values()) == [120.0]
+    device_id = er.async_get(hass).async_get(total.entity_id).device_id
+    assert dr.async_get(hass).async_get(device_id).name == "Digi account"
+
+
+async def test_an_account_without_a_client_code_still_gets_valid_entity_ids(
+    hass: HomeAssistant, entry, caplog
+):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        entry_id="01JABCDEFGHJKMNPQRSTVWXYZ0",
+        data={k: v for k, v in entry.data.items() if k != CONF_CLIENT_CODE},
+    )
+    await _setup(hass, entry)
+    assert hass.states.get("sensor.digi_01jabcde_total_due") is not None
+    assert hass.states.get(f"sensor.digi_01jabcde_{ADDRESS_ID}_amount_due") is not None
+    assert "nvalid entity" not in caplog.text

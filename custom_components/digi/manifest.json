@@ -14,6 +14,6 @@
   "integration_type": "service",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/coffeerunhobby/ha-digi-rds-rcs/issues",
-  "requirements": ["aiodigiromania==1.0.2"],
-  "version": "1.0.2"
+  "requirements": ["aiodigiromania==1.1.0"],
+  "version": "1.1.0"
 }

@@ -4,4 +4,4 @@
 # skipped automatically; the pure parser tests still run.
 pytest-homeassistant-custom-component
 # The integration's own requirement (manifest.json); keep the pins in step.
-aiodigiromania==1.0.2
+aiodigiromania==1.1.0

@@ -20,6 +20,13 @@ from .coordinator import DigiConfigEntry, DigiCoordinator
 from .models import AddressSnapshot
 
 
+def _id_prefix(config_entry: DigiConfigEntry) -> str:
+    """What entity ids start with; lower case, as Home Assistant requires of them."""
+    return str(
+        config_entry.data.get(CONF_CLIENT_CODE) or config_entry.entry_id[:8]
+    ).lower()
+
+
 class DigiAddressEntity(CoordinatorEntity[DigiCoordinator]):
     """Base for an entity that represents one address on a Digi account."""
 
@@ -39,9 +46,7 @@ class DigiAddressEntity(CoordinatorEntity[DigiCoordinator]):
         # Entity ids read better with the Digi client code ("Cod client") when
         # it is known; the entry id is a stable fallback. The address text is
         # never used, so it stays out of entity_ids.
-        self._prefix = (
-            config_entry.data.get(CONF_CLIENT_CODE) or config_entry.entry_id[:8]
-        )
+        self._prefix = _id_prefix(config_entry)
 
     def _build_entity_id(self, platform: str, key: str) -> str:
         """e.g. ``sensor.digi_123456_11112222_amount_due``."""
@@ -65,6 +70,28 @@ class DigiAddressEntity(CoordinatorEntity[DigiCoordinator]):
         return DeviceInfo(
             identifiers={(DOMAIN, self._device_id)},
             name=address.get("address") or "Adresă Digi",
+            manufacturer=MANUFACTURER,
+            model=MODEL,
+            entry_type=DeviceEntryType.SERVICE,
+        )
+
+
+class DigiAccountEntity(CoordinatorEntity[DigiCoordinator]):
+    """Base for an entity about the whole account, on a device of its own."""
+
+    _attr_has_entity_name = True
+    _attr_attribution = ATTRIBUTION
+
+    def __init__(
+        self, coordinator: DigiCoordinator, config_entry: DigiConfigEntry, platform: str, key: str
+    ) -> None:
+        super().__init__(coordinator)
+        device_id = f"{config_entry.entry_id}_account"
+        self._attr_unique_id = f"{device_id}_{key}"
+        self.entity_id = f"{platform}.{DOMAIN}_{_id_prefix(config_entry)}_{key}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, device_id)},
+            name="Digi account",
             manufacturer=MANUFACTURER,
             model=MODEL,
             entry_type=DeviceEntryType.SERVICE,
